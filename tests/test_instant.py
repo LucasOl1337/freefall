@@ -6,6 +6,7 @@ import json
 import socket
 import statistics
 import time
+import sys
 from contextlib import asynccontextmanager
 from io import BytesIO
 from tempfile import TemporaryDirectory
@@ -22,6 +23,8 @@ from freefall.safety.gate import SafetyGate
 from freefall.server import Hub
 from freefall.server.session import HEADER
 
+ZOOM_MOD = "cmd" if sys.platform == "darwin" else "control"
+
 
 # ------------------------------------------------------------------ grammar
 @pytest.mark.parametrize(
@@ -35,8 +38,8 @@ from freefall.server.session import HEADER
         ("please scroll down.", "scroll", dict(dy=360)),
         ("next tab", "press", dict(keys=("control", "tab"))),
         ("go to the previous tab", "press", dict(keys=("control", "shift", "tab"))),
-        ("zoom in", "press", dict(keys=("cmd", "="))),
-        ("zoom out", "press", dict(keys=("cmd", "-"))),
+        ("zoom in", "press", dict(keys=(ZOOM_MOD, "="))),
+        ("zoom out", "press", dict(keys=(ZOOM_MOD, "-"))),
         ("press cmd+t", "press", dict(keys=("cmd", "t"))),
         ("press command shift t", "press", dict(keys=("cmd", "shift", "t"))),
         ("press return", "press", dict(keys=("return",))),
@@ -102,7 +105,7 @@ def test_plan_lines_parse_and_pass_through_the_gate():
     for text in ["scroll down", "next tab", "zoom in", "press cmd+t", "type hi", "open Safari"]:
         lines += instant.plan(instant.match(text), 640, 400)
     assert lines == [
-        "scroll 320 200 0 360", "press control+tab", "press cmd+=", "press cmd+t", 'type "hi"', 'open "Safari"',
+        "scroll 320 200 0 360", "press control+tab", f"press {ZOOM_MOD}+=", "press cmd+t", 'type "hi"', 'open "Safari"',
     ]
     for line in lines:
         assert isinstance(parse_line(line, width=640, height=400), Command)

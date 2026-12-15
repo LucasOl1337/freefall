@@ -13,6 +13,7 @@ authors = [{ name = "Freefall contributors" }]
 classifiers = [
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "License :: OSI Approved :: MIT License",
 ]
@@ -71,6 +72,8 @@ dependencies = [
 [project.optional-dependencies]
 # Live microphone input. Not needed for --voice-file.
 voice = ["sounddevice==0.5.6"]
+# Linux (branch linux-omarchy): X11 input, displays and the Esc x2 monitor.
+linux = ["python-xlib==0.33; sys_platform == 'linux'", "six==1.17.0; sys_platform == 'linux'"]
 dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", "pygments==2.21.0"]
 
 [project.scripts]

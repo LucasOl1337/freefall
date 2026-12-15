@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# freefall-bancada: abre o Freefall (linux-omarchy) DENTRO de uma bancada agent-bench.
+#
+#   freefall-bancada                      painel (janela) na bancada "freefall"
+#   freefall-bancada run --text "..."     CLI na bancada (dry-run por padrão; --live para agir)
+#   freefall-bancada doctor               diagnóstico na bancada
+#   freefall-bancada screenshot ARQ.png   print da bancada
+#   freefall-bancada --modelo cc/claude-fable-5-2 ...   troca o modelo do 9Router só desta vez
+#
+# Alvo: FREEFALL_ALVO=bancada (padrão, bancada FREEFALL_BANCADA, padrão "freefall").
+# Os workspaces 1-25 do Lucas ficam fora: aqui nunca se usa o Wayland dele.
+# Para usar na sessão do Lucas (decisão dele): FREEFALL_ALVO=sessao (Hyprland,
+# experimental: grim + ydotool + evdev). Esse alvo recusa rodar sem FREEFALL_SESSAO_OK=1.
+set -euo pipefail
+
+REPO="${FREEFALL_REPO:-$HOME/Projects/freefall}"
+PY="$REPO/.venv/bin/python"
+BANCADA="${FREEFALL_BANCADA:-freefall}"
+ALVO="${FREEFALL_ALVO:-bancada}"
+KEYFILE="${FREEFALL_9ROUTER_KEYFILE:-$HOME/.config/rotas/keys/hostinger.key}"
+EU="$(readlink -f "${BASH_SOURCE[0]}")"
+
+if [[ "${1:-}" == "--modelo" ]]; then
+  export FREEFALL_PROVIDER="openai-compatible:${2:?modelo do 9Router, ex.: cc/claude-fable-5-2}"
+  shift 2
+fi
+
+[[ -x "$PY" ]] || { echo "Freefall não instalado em $REPO (.venv ausente)" >&2; exit 2; }
+
+# Já dentro da bancada: lê a chave do arquivo local (nunca passa por argv) e roda.
+if [[ "${1:-}" == "--dentro" ]]; then
+  shift
+  if [[ -z "${OPENAI_COMPATIBLE_API_KEY:-}" && -r "$KEYFILE" ]]; then
+    OPENAI_COMPATIBLE_API_KEY="$(<"$KEYFILE")"
+    export OPENAI_COMPATIBLE_API_KEY
+  fi
+  unset WAYLAND_DISPLAY OZONE_PLATFORM
+  if [[ "${1:-}" == "painel" ]]; then exec "$PY" -m freefall.linux.panel; fi
+  exec "$PY" -m freefall.cli "$@"
+fi
+export FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1   # 9Router Hostinger é http pela tailnet (100.64.x)
+export PYTHONUNBUFFERED=1
+DADOS="$HOME/.local/share/freefall"
+mkdir -p "$DADOS/runs"
+
+if [[ "${1:-}" == "screenshot" ]]; then
+  exec agent-bench screenshot "$BANCADA" "${2:-/tmp/freefall-bancada.png}"
+fi
+
+case "$ALVO" in
+  bancada)
+    agent-bench ensure "$BANCADA" >/dev/null
+    PASSA=(FREEFALL_ALLOW_CLEARTEXT_BASE_URL PYTHONUNBUFFERED FREEFALL_PROVIDER FREEFALL_DECIDER FREEFALL_REPO FREEFALL_9ROUTER_KEYFILE)
+    # Microfone: o PipeWire da sessão (a bancada tem XDG_RUNTIME_DIR próprio);
+    # só abre enquanto se segura "Falar" no painel ou com --voice.
+    ENVS=(FREEFALL_LINUX_SESSION=x11 "FREEFALL_RUNS_DIR=$DADOS/runs"
+          "PIPEWIRE_RUNTIME_DIR=/run/user/$(id -u)" "PULSE_SERVER=unix:/run/user/$(id -u)/pulse/native")
+    for v in "${PASSA[@]}"; do [[ -n "${!v:-}" ]] && ENVS+=("$v=${!v}"); done
+    if [[ $# -eq 0 ]]; then
+      # Painel: fica aberto na bancada, solto deste terminal.
+      agent-bench launch "$BANCADA" -- env "${ENVS[@]}" "$EU" --dentro painel >/dev/null
+      echo "Freefall aberto na bancada '$BANCADA' (Super+F1…F5 para ver). Esc duas vezes para parar."
+      exit 0
+    fi
+    cd "$DADOS"
+    exec agent-bench exec "$BANCADA" -- env "${ENVS[@]}" "$EU" --dentro "$@"
+    ;;
+  sessao)
+    if [[ "${FREEFALL_SESSAO_OK:-}" != "1" ]]; then
+      echo "Alvo 'sessao' age na sessão Hyprland do Lucas. Só com a decisão dele: FREEFALL_SESSAO_OK=1." >&2
+      exit 2
+    fi
+    export FREEFALL_LINUX_SESSION=wayland FREEFALL_RUNS_DIR="$DADOS/runs"
+    cd "$DADOS"
+    if [[ $# -eq 0 ]]; then exec "$EU" --dentro painel; fi
+    exec "$EU" --dentro "$@"
+    ;;
+  *) echo "FREEFALL_ALVO deve ser bancada ou sessao" >&2; exit 2 ;;
+esac

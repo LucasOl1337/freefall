@@ -121,7 +121,43 @@ def _perm_checks_macos() -> list[tuple[str, str, str]]:
     return rows
 
 
+def _perm_checks_linux() -> list[tuple[str, str, str]]:
+    """Linux has no permission prompts: report the display and the tools each part needs."""
+    import shutil
+
+    from .linux import session_kind
+
+    kind = session_kind()
+    rows = [("Session", kind if kind != "none" else "MISSING",
+             "DISPLAY (agent bench, X11) or WAYLAND_DISPLAY (Hyprland, experimental)")]
+    if kind == "x11":
+        try:
+            from Xlib import display
+
+            d = display.Display()
+            rows.append(("X11 XTEST", "ok" if d.has_extension("XTEST") else "MISSING", "--live input"))
+            rows.append(("X11 XInput2", "ok" if d.has_extension("XInputExtension") else "MISSING",
+                         "Esc x2 and user-input interruption"))
+            d.close()
+        except Exception as exc:
+            rows.append(("X11", f"ERROR {exc}", "pip install python-xlib; check DISPLAY"))
+        rows.append(("xdotool", "ok" if shutil.which("xdotool") else "MISSING", "typing Unicode text"))
+    elif kind == "wayland":
+        for tool, why in (("grim", "capture"), ("hyprctl", "displays, cursor"), ("ydotool", "--live input"),
+                          ("wtype", "typing text")):
+            rows.append((tool, "ok" if shutil.which(tool) else "MISSING", why))
+    try:
+        import sounddevice  # noqa: F401
+
+        rows.append(("Microphone", "ok", "--voice (PipeWire through PortAudio)"))
+    except Exception:
+        rows.append(("Microphone", "not checked", "--voice needs pip install 'freefall[voice]'"))
+    return rows
+
+
 def _perm_checks() -> list[tuple[str, str, str]]:
+    if sys.platform.startswith("linux"):
+        return _perm_checks_linux()
     if sys.platform == "win32":
         return _perm_checks_windows()
     return _perm_checks_macos()
@@ -400,7 +436,7 @@ def cmd_doctor(args) -> int:
         from .capture.displays import cursor_position, list_displays
 
         print("\nDisplays:")
-        unit = "px" if sys.platform == "win32" else "pt"
+        unit = "pt" if sys.platform == "darwin" else "px"
         for d in list_displays():
             main = " main" if d.is_main else ""
             print(f"  id {d.display_id}{main}: origin ({d.x:.0f},{d.y:.0f}) {d.width_pt:.0f}x{d.height_pt:.0f} {unit} @{d.scale:g}x")
@@ -418,11 +454,11 @@ def cmd_doctor(args) -> int:
     for vendor, status in local:
         print(f"  {vendor:<18} {status}")
     print(f"\nConfigured: provider={cfg.provider} decider={cfg.decider} stt={cfg.stt}")
-    selection = (None, None) if sys.platform == "win32" else app_selection()
+    selection = app_selection() if sys.platform == "darwin" else (None, None)
     for line in selected_key_report(cfg, *selection):
         print(line)
     brain_up = _port_open("127.0.0.1", 8765)
-    how = "start with freefall serve" if sys.platform == "win32" else "Freefall.app starts one by itself; by hand: freefall serve"
+    how = "start with freefall serve" if sys.platform != "darwin" else "Freefall.app starts one by itself; by hand: freefall serve"
     print("Brain on 127.0.0.1:8765: " + ("running" if brain_up else f"not running ({how})"))
     if args.ping:
         print("\nPing (tiny text request, a fraction of a cent each):")
@@ -499,7 +535,7 @@ async def _run_async(args, cfg: Config) -> int:
         backend, display, clock, ring, fps=cfg.fps, max_edge=cfg.max_edge, jpeg_quality=cfg.jpeg_quality,
         gate=ChangeGate(cfg.change_threshold, cfg.heartbeat_s),
     )
-    unit = "px" if sys.platform == "win32" else "pt"
+    unit = "pt" if sys.platform == "darwin" else "px"
     out(f"capture: {backend.name} display {display.display_id} {display.width_pt:.0f}x{display.height_pt:.0f} {unit} "
         f"@{display.scale:g}x, <= {cfg.max_edge} px, {cfg.fps:g} fps max, change-gated")
     capturer.start()
@@ -516,7 +552,7 @@ async def _run_async(args, cfg: Config) -> int:
     brain = Brain(
         provider=provider, decider=decider, ring=ring, executor=executor, gate=gate, clock=clock,
         telemetry=tele, tasks=tasks, killswitch=killswitch, printer=out, cursor=cursor_position,
-        ax_chain=None if sys.platform == "win32" else element_chain,
+        ax_chain=element_chain if sys.platform == "darwin" else None,
         config=BrainConfig(max_turns=cfg.max_turns, max_seconds=cfg.max_seconds, max_tokens=cfg.max_tokens,
                            frames_per_turn=cfg.frames_per_turn, app_response_timeout_s=cfg.app_response_timeout_s,
                            coordinate_space=cfg.coordinate_space,
@@ -652,8 +688,8 @@ def cmd_run(args) -> int:
             print(f"refusing --live: {cfg.provider} is a scripted model that does not look at the screen, "
                   "so it runs in dry-run only. Pick a real model for --live.")
             return 2
-        if sys.platform == "win32" and args.no_tap:
-            print("Windows live input requires the Esc and user-input hooks. Remove --no-tap.")
+        if sys.platform != "darwin" and args.no_tap:
+            print("Live input on Windows and Linux requires the Esc and user-input hooks. Remove --no-tap.")
             return 2
         cfg.dry_run = False
         if not args.yes_live:
@@ -732,7 +768,7 @@ def cmd_replay(args) -> int:
 
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args) -> int:
-    if args.target == "live" and sys.platform == "win32":
+    if args.target == "live" and sys.platform != "darwin":
         print("bench live requires the macOS app", file=sys.stderr)
         return 2
     if args.target == "live":
@@ -775,7 +811,7 @@ def cmd_bench(args) -> int:
 
 # ------------------------------------------------------------------------ main
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="freefall", description="Voice-and-screen computer-use agent for macOS and Windows")
+    p = argparse.ArgumentParser(prog="freefall", description="Voice-and-screen computer-use agent for macOS, Windows and Linux")
     p.add_argument("--version", action="version", version=f"freefall {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -785,7 +821,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="read VENDOR's key from env var ENV (e.g. anthropic=MY_CLAUDE_KEY)")
         sp.add_argument("--display", type=int, help="0 = display under cursor (default), N = Nth display")
         sp.add_argument("--exclude-app", action="append", metavar="BUNDLE_ID", help="hide an app from capture (macOS only)")
-        sp.add_argument("--capture-backend", default="auto", choices=["auto", "sck", "mss"])
+        sp.add_argument("--capture-backend", default="auto", choices=["auto", "sck", "mss", "grim"])
 
     r = sub.add_parser("run", help="run the agent loop")
     common(r)

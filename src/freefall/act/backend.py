@@ -11,6 +11,16 @@ def live_backend():
         from .windows import WindowsBackend
 
         return WindowsBackend()
+    if sys.platform.startswith("linux"):
+        from ..linux import session_kind
+
+        if session_kind() == "wayland":
+            from ..linux.wayland import YdotoolBackend
+
+            return YdotoolBackend()
+        from ..linux.x11 import XTestBackend
+
+        return XTestBackend()
     from .quartz import QuartzBackend
 
     return QuartzBackend()

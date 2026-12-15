@@ -22,7 +22,7 @@ from freefall.server.dispatch import WireGate, stale
 from freefall.commands import parse_line
 
 # Use a shortcut that triggers the real platform's confirmation rule.
-DELETE = "press shift+delete" if sys.platform == "win32" else "press cmd+delete"
+DELETE = "press shift+delete" if sys.platform != "darwin" else "press cmd+delete"
 
 
 def frame(seq=17, color="white"):

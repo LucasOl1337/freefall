@@ -235,7 +235,7 @@ def test_every_frame_of_a_fake_dry_run_session_validates():
         # A gated action in background mode for a target-bound client: confirm.request, then denial.
         # (Deleting asks; holding keys no longer does.)
         s.mode, s.modes, s.target_app = "background", {"dry-run", "background"}, "FixtureApp"
-        delete = "press shift+delete" if sys.platform == "win32" else "press cmd+delete"
+        delete = "press shift+delete" if sys.platform != "darwin" else "press cmd+delete"
         work = asyncio.create_task(s.call("act", lines=[delete]))
         await drive(s, ws, sent, lambda ev: ev["type"] == "confirm.request")
         await asyncio.wait_for(work, 15)

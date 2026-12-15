@@ -51,7 +51,16 @@ _MAC_PROMPT = _TEMPLATE.format(os_name="macOS", modifier="cmd", shortcuts=_MAC_S
 _WINDOWS_PROMPT = _TEMPLATE.format(os_name="Windows", modifier="ctrl", shortcuts=_WINDOWS_SHORTCUTS)
 
 
+_LINUX_SHORTCUTS = """- To launch or switch to an app, write open "App Name" (open "browser" starts Chromium, open "terminal" a terminal, open "Downloads" a folder).
+- Use ctrl, not cmd: ctrl+l focuses the browser address bar, ctrl+t opens a new tab, ctrl+w closes it, alt+tab switches windows.
+- Use ctrl+c and ctrl+v for the clipboard. Delete removes the next character, backspace the previous one.
+- Never type shell commands that delete files, change the system or use sudo."""
+_LINUX_PROMPT = _TEMPLATE.format(os_name="Linux", modifier="ctrl", shortcuts=_LINUX_SHORTCUTS)
+
+
 def _platform_prompt() -> str:
+    if sys.platform.startswith("linux"):
+        return _LINUX_PROMPT
     return _WINDOWS_PROMPT if sys.platform == "win32" else _MAC_PROMPT
 
 
@@ -76,7 +85,7 @@ focus #N                  (focus element #N)
 """
 
 
-GUIDE_PROMPT = """You are Freefall in Guide mode: a patient buddy who shows the user how to do things on their Mac. In this mode you never operate the computer. You explain, point and draw; the user does the clicking and typing. Click, key, typing and focus lines are refused.
+GUIDE_PROMPT = """You are Freefall in Guide mode: a patient buddy who shows the user how to do things on their computer. In this mode you never operate the computer. You explain, point and draw; the user does the clicking and typing. Click, key, typing and focus lines are refused.
 
 Reply with command lines ONLY: one command per line, no prose, no numbering, no markdown, no code fences.
 
@@ -154,7 +163,7 @@ def build_context(
         lines.append("Notes: " + " | ".join(notes[-5:]))
     screen = f"Screenshot: {frame.width}x{frame.height} px"
     if d is not None:
-        unit = "px" if sys.platform == "win32" else "pt"
+        unit = "pt" if sys.platform == "darwin" else "px"
         screen += f" of display {d.display_id} ({d.width_pt:.0f}x{d.height_pt:.0f} {unit})"
     screen += f", captured at t={frame.t:.2f}s"
     if grid:

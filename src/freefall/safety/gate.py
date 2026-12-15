@@ -150,8 +150,12 @@ class SafetyGate:
         if cmd.verb == "press":
             keys = {k.removeprefix("right") if k.startswith("right") and k != "right" else k
                     for k in cmd.args["keys"]}
-            if sys.platform == "win32" and any(c <= keys for c in WINDOWS_CONFIRM_COMBOS):
+            if sys.platform != "darwin" and any(c <= keys for c in WINDOWS_CONFIRM_COMBOS):
                 return Verdict("confirm", f"deletes: {'+'.join(cmd.args['keys'])}")
+            if sys.platform != "darwin":
+                # Delete is forward delete here (keys.normalize_key): the Mac
+                # trash combos still ask with either spelling.
+                keys = keys | ({"delete"} if "forwarddelete" in keys else set())
             if any(c <= keys for c in CONFIRM_COMBOS):
                 return Verdict("confirm", f"deletes: {'+'.join(cmd.args['keys'])}")
         return None
@@ -163,7 +167,7 @@ class SafetyGate:
             return False
         if cmd.verb == "press":
             keys = set(cmd.args["keys"])
-            if sys.platform == "win32":
+            if sys.platform != "darwin":
                 return not (keys <= SAFE_KEYS or keys in WINDOWS_SAFE_COMBOS)
             return not (keys <= SAFE_KEYS or keys in SAFE_COMBOS)
         return True

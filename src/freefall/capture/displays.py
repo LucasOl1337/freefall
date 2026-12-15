@@ -46,7 +46,19 @@ def _cursor_position_quartz() -> tuple[float, float]:
     return float(p.x), float(p.y)
 
 
+def _linux():
+    from ..linux import session_kind
+
+    if session_kind() == "wayland":
+        from ..linux import wayland as mod
+    else:
+        from ..linux import x11 as mod
+    return mod
+
+
 def list_displays() -> list[DisplayGeometry]:
+    if sys.platform.startswith("linux"):
+        return _linux().list_displays()
     if sys.platform == "win32":
         from .displays_win import list_displays as _win_list
 
@@ -55,6 +67,8 @@ def list_displays() -> list[DisplayGeometry]:
 
 
 def cursor_position() -> tuple[float, float]:
+    if sys.platform.startswith("linux"):
+        return _linux().cursor_position()
     if sys.platform == "win32":
         from .displays_win import cursor_position as _win_cursor
 

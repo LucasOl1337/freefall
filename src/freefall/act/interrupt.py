@@ -13,7 +13,7 @@ import time
 from typing import Callable
 
 from ..safety.killswitch import KillSwitch
-from .quartz import OUR_TAG
+from .quartz import OUR_TAG  # noqa: F401  (pure constant, no pyobjc import)
 
 ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53
 
@@ -62,6 +62,21 @@ class UserInputMonitor:
                 run_hook(self)
             except Exception as exc:
                 self.error = f"Windows input monitor failed: {exc}"
+                if self._ready.is_set():
+                    self.killswitch.trigger(self.error)
+                self._ready.set()
+            return
+        if sys.platform.startswith("linux"):
+            from ..linux import session_kind
+
+            if session_kind() == "wayland":
+                from ..linux.wayland import run_monitor
+            else:
+                from ..linux.x11 import run_monitor
+            try:
+                run_monitor(self)
+            except Exception as exc:
+                self.error = f"Linux input monitor failed: {exc}"
                 if self._ready.is_set():
                     self.killswitch.trigger(self.error)
                 self._ready.set()
@@ -133,6 +148,9 @@ class UserInputMonitor:
             from .interrupt_win import stop_hook
 
             stop_hook(self)
+            return
+        if sys.platform.startswith("linux"):
+            self._x11_stop = True
             return
         if self._loop is not None:
             import Quartz as Q
